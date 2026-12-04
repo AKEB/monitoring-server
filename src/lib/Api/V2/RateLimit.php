@@ -3,7 +3,7 @@
 namespace Api\V2;
 
 /**
- * Softer rate limit for management API / MCP (not the 5s status lock).
+ * Softer rate limit for management API / MCP (not the 1s status lock).
  */
 class RateLimit {
 

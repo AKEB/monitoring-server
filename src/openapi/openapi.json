@@ -76,7 +76,7 @@
           "status"
         ],
         "summary": "List exposed monitor statuses",
-        "description": "Returns only monitors the token user can read that have api_enabled (Expose in /api/v1/status/). Folders and disabled monitors are omitted. Cached ~20s; >1 req / 5s per token → 429.",
+        "description": "Returns only monitors the token user can read that have api_enabled (Expose in /api/v1/status/). Folders and disabled monitors are omitted. Cached ~20s and served from cache without rate limiting; a cache miss more than once per 1s per token → 429.",
         "security": [
           {
             "BearerAuth": []

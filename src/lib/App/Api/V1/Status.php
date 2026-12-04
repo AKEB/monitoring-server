@@ -11,16 +11,18 @@ class Status extends \Routing_Parent implements \Routing_Interface {
 			return;
 		}
 
-		$token_id = intval($auth['token']['id'] ?? 0);
-		if ($token_id > 0 && \ApiAuth::isRateLimited($token_id)) {
-			$this->responseError('Too many requests', 429);
-			return;
-		}
-
+		// Cache first: a cached payload is served even if the token is rate limited,
+		// so the rate limit only guards the rebuild of the payload.
 		$user_id = intval($auth['user']['id'] ?? 0);
 		$cached = \ApiAuth::cachedStatusPayload($user_id);
 		if ($cached !== null) {
 			$this->printJson($cached, 200);
+			return;
+		}
+
+		$token_id = intval($auth['token']['id'] ?? 0);
+		if ($token_id > 0 && \ApiAuth::isRateLimited($token_id)) {
+			$this->responseError('Too many requests', 429);
 			return;
 		}
 

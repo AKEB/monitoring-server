@@ -2,7 +2,7 @@
 
 class ApiAuth {
 
-	private const RATE_LIMIT_SECONDS = 5;
+	private const RATE_LIMIT_SECONDS = 1;
 	private const CACHE_TTL_SECONDS = 20;
 
 	static public function extractToken(): string {
