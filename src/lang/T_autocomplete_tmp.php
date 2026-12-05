@@ -1625,6 +1625,22 @@ class T {
 	public static function Monitor_Edit_AlertFailModeAny(...$argv): string { return ''; }
 
 	/**
+	 * Monitor_Edit_AlertConfirmCount
+	 * 
+	 * @return string "Confirm status change after N consecutive checks"
+	 * @return string "Подтверждать смену статуса после N проверок подряд"
+	 */
+	public static function Monitor_Edit_AlertConfirmCount(...$argv): string { return ''; }
+
+	/**
+	 * Monitor_Edit_AlertConfirmCountHint
+	 * 
+	 * @return string "1 = notify immediately. Higher values require N consecutive down or up rounds before Error/Success."
+	 * @return string "1 = уведомлять сразу. Больше — Error/Success только после N подряд down или up."
+	 */
+	public static function Monitor_Edit_AlertConfirmCountHint(...$argv): string { return ''; }
+
+	/**
 	 * Monitor_Edit_ExternalOkUrl
 	 * 
 	 * @return string "OK callback URL (resource is up)"

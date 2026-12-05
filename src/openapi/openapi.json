@@ -2934,6 +2934,17 @@
             "type": "integer",
             "description": "0 all, 1 majority, 2 any"
           },
+          "alert_confirm_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Consecutive confirming rounds before Error/Success (1 = immediate)"
+          },
+          "alert_confirm_streak": {
+            "type": "integer",
+            "readOnly": true,
+            "description": "Runtime streak toward alert_confirm_count (not writable)"
+          },
           "parent_id": {
             "type": "integer"
           },

@@ -65,6 +65,13 @@ class Monitors extends \DB\MySQLObject implements \PermissionSubject_Interface {
 	/** Alert when at least one assigned worker failed. */
 	const ALERT_FAIL_MODE_ANY = 2;
 
+	/** Minimum consecutive rounds before status flip notification. */
+	const ALERT_CONFIRM_COUNT_MIN = 1;
+	/** Maximum consecutive rounds before status flip notification. */
+	const ALERT_CONFIRM_COUNT_MAX = 20;
+	/** Round inconclusive (neither all-good nor fail threshold). */
+	const ALERT_ROUND_MIXED = -1;
+
 	static private array $monitors_hash = [];
 
 
@@ -346,6 +353,44 @@ class Monitors extends \DB\MySQLObject implements \PermissionSubject_Interface {
 			static::ALERT_FAIL_MODE_MAJORITY => ($failed * 2) >= $total,
 			default => $failed >= $total,
 		};
+	}
+
+	static public function clamp_alert_confirm_count(int $count): int {
+		if ($count < static::ALERT_CONFIRM_COUNT_MIN) {
+			return static::ALERT_CONFIRM_COUNT_MIN;
+		}
+		if ($count > static::ALERT_CONFIRM_COUNT_MAX) {
+			return static::ALERT_CONFIRM_COUNT_MAX;
+		}
+		return $count;
+	}
+
+	/**
+	 * Advance consecutive confirmation streak toward flipping notified status.
+	 *
+	 * @param int $lastSendStatus MonitoringLogs::STATUS_GOOD|STATUS_FAIL (last notified)
+	 * @param int $roundStatus STATUS_GOOD|STATUS_FAIL|ALERT_ROUND_MIXED
+	 * @return array{streak:int, should_flip:bool, aligned:bool}
+	 */
+	static public function next_alert_confirm_streak(
+		int $lastSendStatus,
+		int $roundStatus,
+		int $currentStreak,
+		int $confirmCount
+	): array {
+		$confirmCount = static::clamp_alert_confirm_count($confirmCount);
+		if ($roundStatus !== \MonitoringLogs::STATUS_GOOD && $roundStatus !== \MonitoringLogs::STATUS_FAIL) {
+			return ['streak' => 0, 'should_flip' => false, 'aligned' => false];
+		}
+		if ($roundStatus === $lastSendStatus) {
+			return ['streak' => 0, 'should_flip' => false, 'aligned' => true];
+		}
+		$streak = max(0, $currentStreak) + 1;
+		return [
+			'streak' => $streak,
+			'should_flip' => $streak >= $confirmCount,
+			'aligned' => false,
+		];
 	}
 
 	static public function response_code_hash(): array {

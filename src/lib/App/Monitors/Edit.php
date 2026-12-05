@@ -261,6 +261,11 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 			} else {
 				$params['alert_fail_mode'] = \Monitors::ALERT_FAIL_MODE_MAJORITY;
 			}
+			if (isset($data['alert_confirm_count'])) {
+				$params['alert_confirm_count'] = \Monitors::clamp_alert_confirm_count(intval($data['alert_confirm_count']));
+			} else {
+				$params['alert_confirm_count'] = \Monitors::ALERT_CONFIRM_COUNT_MIN;
+			}
 			if (isset($data['repeat_seconds'])) {
 				$data['repeat_seconds'] = trim($data['repeat_seconds']);
 				$params['repeat_seconds'] = \EntityValidation::clampRepeatSeconds(intval($data['repeat_seconds']));
@@ -1092,6 +1097,7 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 			$this->monitor['max_redirects'] ??= 10;
 			$this->monitor['send_repeat_minute'] ??= 15;
 			$this->monitor['alert_fail_mode'] ??= \Monitors::ALERT_FAIL_MODE_MAJORITY;
+			$this->monitor['alert_confirm_count'] ??= \Monitors::ALERT_CONFIRM_COUNT_MIN;
 			$this->monitor['repeat_seconds'] ??= 60;
 			$this->monitor['ssl_verify'] ??= 1;
 			$this->monitor['ssl_verify_host'] ??= 1;
@@ -1558,6 +1564,15 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 						'global-class' => 'type-dependence type-'.\Monitors::TYPE_HTTPS.' type-'.\Monitors::TYPE_HTTP_JSON.' type-'.\Monitors::TYPE_TCP.' type-'.\Monitors::TYPE_UDP.' type-'.\Monitors::TYPE_PING.' type-'.\Monitors::TYPE_DOCKER.' type-'.\Monitors::TYPE_EXPORTER_DISK.' type-'.\Monitors::TYPE_EXPORTER_MEMORY.' type-'.\Monitors::TYPE_EXPORTER_CPU.' type-'.\Monitors::TYPE_DOMAIN.' type-'.\Monitors::TYPE_DNS,
 						'readonly' => !($this->can_write || $this->can_create),
 					]);
+					echo $this->template->html_input("alert_confirm_count", intval($this->monitor['alert_confirm_count']??\Monitors::ALERT_CONFIRM_COUNT_MIN), \T::Monitor_Edit_AlertConfirmCount(), false, [
+						'type' => 'number',
+						'min' => \Monitors::ALERT_CONFIRM_COUNT_MIN,
+						'max' => \Monitors::ALERT_CONFIRM_COUNT_MAX,
+						'class2' => 'col-xs-12 col-sm-12 col-md-9 col-lg-8 col-xl-7 col-xxl-6',
+						'global-class' => $send_repeat_type_class,
+						'readonly' => !($this->can_write || $this->can_create),
+					]);
+					echo '<div class="mb-3 row '.$send_repeat_type_class.'"><div class="col-xs-12 col-sm-12 col-md-3"></div><div class="col-xs-12 col-sm-12 col-md-9 col-lg-8 col-xl-7 col-xxl-6"><p class="form-text text-muted mb-0">'.\T::Monitor_Edit_AlertConfirmCountHint().'</p></div></div>';
 					echo $this->template?->html_select('response_code[]', \Monitors::response_code_hash(), $this->monitor['response_code']??[], \T::Monitor_Edit_ResponseCode(), false,[
 						'class2' => 'col-xs-12 col-sm-12 col-md-9 col-lg-8 col-xl-7 col-xxl-6',
 						'multiple' => 'multiple',

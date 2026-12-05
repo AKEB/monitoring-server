@@ -99,6 +99,47 @@ class MonitorsTest extends PHPUnit\Framework\TestCase {
 		$this->assertFalse(\Monitors::is_alert_fail_threshold(\Monitors::ALERT_FAIL_MODE_ALL, 1, 2));
 	}
 
+	function test_clamp_alert_confirm_count() {
+		$this->assertSame(1, \Monitors::clamp_alert_confirm_count(0));
+		$this->assertSame(1, \Monitors::clamp_alert_confirm_count(-5));
+		$this->assertSame(1, \Monitors::clamp_alert_confirm_count(1));
+		$this->assertSame(3, \Monitors::clamp_alert_confirm_count(3));
+		$this->assertSame(20, \Monitors::clamp_alert_confirm_count(20));
+		$this->assertSame(20, \Monitors::clamp_alert_confirm_count(99));
+	}
+
+	function test_next_alert_confirm_streak() {
+		$good = \MonitoringLogs::STATUS_GOOD;
+		$fail = \MonitoringLogs::STATUS_FAIL;
+		$mixed = \Monitors::ALERT_ROUND_MIXED;
+
+		// N=1: flip immediately on opposite round
+		$r = \Monitors::next_alert_confirm_streak($good, $fail, 0, 1);
+		$this->assertSame(['streak' => 1, 'should_flip' => true, 'aligned' => false], $r);
+		$r = \Monitors::next_alert_confirm_streak($fail, $good, 0, 1);
+		$this->assertSame(['streak' => 1, 'should_flip' => true, 'aligned' => false], $r);
+
+		// N=3: flip only on 3rd consecutive opposite round
+		$r = \Monitors::next_alert_confirm_streak($good, $fail, 0, 3);
+		$this->assertSame(['streak' => 1, 'should_flip' => false, 'aligned' => false], $r);
+		$r = \Monitors::next_alert_confirm_streak($good, $fail, 1, 3);
+		$this->assertSame(['streak' => 2, 'should_flip' => false, 'aligned' => false], $r);
+		$r = \Monitors::next_alert_confirm_streak($good, $fail, 2, 3);
+		$this->assertSame(['streak' => 3, 'should_flip' => true, 'aligned' => false], $r);
+
+		// Aligned round resets streak
+		$r = \Monitors::next_alert_confirm_streak($good, $good, 2, 3);
+		$this->assertSame(['streak' => 0, 'should_flip' => false, 'aligned' => true], $r);
+		$r = \Monitors::next_alert_confirm_streak($fail, $fail, 5, 3);
+		$this->assertSame(['streak' => 0, 'should_flip' => false, 'aligned' => true], $r);
+
+		// Mixed resets without flip
+		$r = \Monitors::next_alert_confirm_streak($good, $mixed, 2, 3);
+		$this->assertSame(['streak' => 0, 'should_flip' => false, 'aligned' => false], $r);
+		$r = \Monitors::next_alert_confirm_streak($fail, $mixed, 2, 3);
+		$this->assertSame(['streak' => 0, 'should_flip' => false, 'aligned' => false], $r);
+	}
+
 	function test_response_code_hash_shape() {
 		$hash = \Monitors::response_code_hash();
 		$this->assertSame('100-199', $hash[1]);

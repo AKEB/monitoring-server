@@ -277,7 +277,7 @@ class MonitorsEvents extends \DB\MySQLObject {
 		if (!isset($monitors) || !count($monitors)) return;
 		$monitor_ids = array_keys($monitors);
 		if (!count($monitor_ids)) return;
-		$monitors = \Monitors::data(false, sql_pholder(' AND `id` IN (?@) AND `status` = ?', $monitor_ids, \Monitors::STATUS_ENABLED), '`id`, `title`, `type`, `host`, `docker`, `last_send_status`, `last_send_time`, `alert_start_time`, `send_repeat_minute`, `alert_fail_mode`, `alert_muted`, `signature_id`, `notify_success_text`, `notify_fail_text`, `external_log`');
+		$monitors = \Monitors::data(false, sql_pholder(' AND `id` IN (?@) AND `status` = ?', $monitor_ids, \Monitors::STATUS_ENABLED), '`id`, `title`, `type`, `host`, `docker`, `last_send_status`, `last_send_time`, `alert_start_time`, `send_repeat_minute`, `alert_fail_mode`, `alert_confirm_count`, `alert_confirm_streak`, `alert_muted`, `signature_id`, `notify_success_text`, `notify_fail_text`, `external_log`');
 		$monitors_hash = [];
 		$dockers_monitor_hash = [];
 		foreach($monitors as $monitor) {
@@ -363,34 +363,27 @@ class MonitorsEvents extends \DB\MySQLObject {
 			$clear_alert_start = false;
 			$workers_total = count($jobs_hash[$monitor_id]);
 			$alert_fail_mode = intval($monitor['alert_fail_mode'] ?? \Monitors::ALERT_FAIL_MODE_MAJORITY);
+			$confirm_count = \Monitors::clamp_alert_confirm_count(intval($monitor['alert_confirm_count'] ?? \Monitors::ALERT_CONFIRM_COUNT_MIN));
+			$current_streak = intval($monitor['alert_confirm_streak'] ?? 0);
+			$last_send_status = intval($monitor['last_send_status']);
 			if ($global_good == $workers_total) {
-				// Все обработчики вернули успех
-				if ($monitor['last_send_status'] != \MonitoringLogs::STATUS_GOOD) {
-					$success = 1;
-					[$title, $text, $omitAlertFooter] = static::composeSuccessAlert($monitor);
-					\Monitors::save([
-						'id' => $monitor_id,
-						'last_send_status' => \MonitoringLogs::STATUS_GOOD,
-						'last_send_time' => time(),
-						'update_time' => time(),
-					]);
-					// alert_start_time очищаем после webhook, чтобы resolved ушёл с тем же startsAt
-					$clear_alert_start = true;
-				}
+				$round_status = \MonitoringLogs::STATUS_GOOD;
 			} elseif (\Monitors::is_alert_fail_threshold($alert_fail_mode, $global_failed, $workers_total)) {
-				// Порог ошибок по настройке монитора (все / большинство / любой)
-				if ($monitor['last_send_status'] != \MonitoringLogs::STATUS_FAIL) {
-					$success = 0;
-					[$title, $text, $omitAlertFooter] = static::composeFailAlert($monitor, $descriptions);
+				$round_status = \MonitoringLogs::STATUS_FAIL;
+			} else {
+				$round_status = \Monitors::ALERT_ROUND_MIXED;
+			}
+			$confirm = \Monitors::next_alert_confirm_streak($last_send_status, $round_status, $current_streak, $confirm_count);
+			if ($confirm['aligned']) {
+				// Раунд совпадает с уже отправленным статусом — сбрасываем streak
+				if ($current_streak !== 0) {
 					\Monitors::save([
 						'id' => $monitor_id,
-						'last_send_status' => \MonitoringLogs::STATUS_FAIL,
-						'last_send_time' => time(),
-						'alert_start_time' => time(),
-						'alert_muted' => 0,
+						'alert_confirm_streak' => 0,
 						'update_time' => time(),
 					]);
-				} elseif ($monitor['send_repeat_minute'] > 0) {
+				}
+				if ($round_status === \MonitoringLogs::STATUS_FAIL && $monitor['send_repeat_minute'] > 0) {
 					if (intval($monitor['alert_muted'] ?? 0) === 1) {
 						// Mute: не шлём повторные алерты до зелёного
 					} elseif ($monitor['last_send_time'] + $monitor['send_repeat_minute'] * 60 < time()) {
@@ -400,10 +393,43 @@ class MonitorsEvents extends \DB\MySQLObject {
 							'id' => $monitor_id,
 							'last_send_status' => \MonitoringLogs::STATUS_FAIL,
 							'last_send_time' => time(),
+							'alert_confirm_streak' => 0,
 							'update_time' => time(),
 						]);
 					}
 				}
+			} elseif ($confirm['should_flip']) {
+				if ($round_status === \MonitoringLogs::STATUS_GOOD) {
+					$success = 1;
+					[$title, $text, $omitAlertFooter] = static::composeSuccessAlert($monitor);
+					\Monitors::save([
+						'id' => $monitor_id,
+						'last_send_status' => \MonitoringLogs::STATUS_GOOD,
+						'last_send_time' => time(),
+						'alert_confirm_streak' => 0,
+						'update_time' => time(),
+					]);
+					// alert_start_time очищаем после webhook, чтобы resolved ушёл с тем же startsAt
+					$clear_alert_start = true;
+				} else {
+					$success = 0;
+					[$title, $text, $omitAlertFooter] = static::composeFailAlert($monitor, $descriptions);
+					\Monitors::save([
+						'id' => $monitor_id,
+						'last_send_status' => \MonitoringLogs::STATUS_FAIL,
+						'last_send_time' => time(),
+						'alert_start_time' => time(),
+						'alert_muted' => 0,
+						'alert_confirm_streak' => 0,
+						'update_time' => time(),
+					]);
+				}
+			} elseif ($confirm['streak'] !== $current_streak) {
+				\Monitors::save([
+					'id' => $monitor_id,
+					'alert_confirm_streak' => $confirm['streak'],
+					'update_time' => time(),
+				]);
 			}
 			if ($text) {
 				\MonitoringNotify::sendNotification($monitor_id, $text, $title, $success, $omitAlertFooter);

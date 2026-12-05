@@ -300,6 +300,11 @@ class MonitorsService {
 				? $mode
 				: \Monitors::ALERT_FAIL_MODE_MAJORITY;
 		}
+		if ($creating || array_key_exists('alert_confirm_count', $payload)) {
+			$row['alert_confirm_count'] = \Monitors::clamp_alert_confirm_count(
+				intval($payload['alert_confirm_count'] ?? \Monitors::ALERT_CONFIRM_COUNT_MIN)
+			);
+		}
 		if ($creating || array_key_exists('repeat_seconds', $payload)) {
 			$row['repeat_seconds'] = \EntityValidation::clampRepeatSeconds(intval($payload['repeat_seconds'] ?? 60));
 		}
