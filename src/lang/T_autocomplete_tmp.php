@@ -1627,16 +1627,16 @@ class T {
 	/**
 	 * Monitor_Edit_AlertConfirmCount
 	 * 
-	 * @return string "Confirm status change after N consecutive checks"
-	 * @return string "Подтверждать смену статуса после N проверок подряд"
+	 * @return string "Send notification after N consecutive checks"
+	 * @return string "Отправлять уведомление после N проверок подряд"
 	 */
 	public static function Monitor_Edit_AlertConfirmCount(...$argv): string { return ''; }
 
 	/**
 	 * Monitor_Edit_AlertConfirmCountHint
 	 * 
-	 * @return string "1 = notify immediately. Higher values require N consecutive down or up rounds before Error/Success."
-	 * @return string "1 = уведомлять сразу. Больше — Error/Success только после N подряд down или up."
+	 * @return string "1 = notify immediately. Higher values require N consecutive down or up rounds before Error/Success. Site status updates immediately."
+	 * @return string "1 = уведомлять сразу. Больше — Error/Success только после N подряд down или up. Статус на сайте обновляется сразу."
 	 */
 	public static function Monitor_Edit_AlertConfirmCountHint(...$argv): string { return ''; }
 

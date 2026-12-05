@@ -2938,7 +2938,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 20,
-            "description": "Consecutive confirming rounds before Error/Success (1 = immediate)"
+            "description": "Consecutive confirming rounds before Error/Success notification (1 = immediate); UI status updates from logs immediately"
           },
           "alert_confirm_streak": {
             "type": "integer",
