@@ -351,12 +351,14 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 
 	private function agentInstallScript(string $serverHost, string $agentKey): string {
 		$serverHost = rtrim($serverHost, '/').'/';
-		$version = 'v1.3.0';
+		$version = \Servers::effectiveDesiredAgentVersion($this->server);
+		$releasePath = $version === '' || $version === 'latest'
+			? 'latest/download'
+			: 'download/'.rawurlencode($version);
 		return <<<SH
 #!/bin/bash
 set -euo pipefail
 
-VERSION="{$version}"
 ARCH="\$(uname -m)"
 case "\$ARCH" in
   x86_64|amd64) BINARY="monitoring-agent-linux-amd64" ;;
@@ -367,7 +369,7 @@ esac
 mkdir -p /opt/monitoring-agent
 cd /opt/monitoring-agent
 
-wget -q -O "\$BINARY" "https://github.com/AKEB/monitoring-agent/releases/download/\${VERSION}/\${BINARY}"
+wget -q -O "\$BINARY" "https://github.com/AKEB/monitoring-agent/releases/{$releasePath}/\${BINARY}"
 wget -q -O monitoring-agent.service "https://raw.githubusercontent.com/AKEB/monitoring-agent/refs/heads/main/deploy/monitoring-agent.service"
 chmod +x "\$BINARY"
 mv -f "\$BINARY" monitoring-agent
