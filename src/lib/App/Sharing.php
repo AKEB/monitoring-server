@@ -18,8 +18,10 @@ class Sharing extends \Routing_Parent {
 
 	public static function link(string $subject, int $id): void {
 		if (!self::canShare($subject, $id, \Sessions::currentUser())) return;
+		$label = htmlspecialchars(\T::Sharing_Title(), ENT_QUOTES, 'UTF-8');
 		?>
-		<a class="me-2 text-info text-nowrap" href="/admin/share/<?=$subject;?>/<?=$id;?>/"><i class="bi bi-share"></i> <?=\T::Sharing_Title();?></a>
+		<a class="bi bi-share me-2 fs-4 text-info text-decoration-none" href="/admin/share/<?=$subject;?>/<?=$id;?>/"
+			title="<?=$label;?>" aria-label="<?=$label;?>"></a>
 		<?php
 	}
 
