@@ -84,6 +84,10 @@ require_once("./autoload.php");
 \Template::addMenuItem(new \MenuItem('bi bi-journal-text', \T::Events_Menu(), '/events/', null, null));
 \Template::addMenuItem(new \MenuItem('bi bi-key', \T::Menu_ApiTokens(), '/settings/api/', null, null));
 \Template::addMenuItem(new \MenuItem('bi bi-hammer', \T::Maintenances_Menu(), '/maintenances/', null, null));
+// Keep resource lists reachable when the framework hides the Admin menu.
+$addResourceMenu = \Sessions::checkPermission(\Permissions::ADMIN, 0, READ)
+	? \Template::addMenuAdminItem(...)
+	: \Template::addMenuItem(...);
 \Template::addMenuAdminItem(new \MenuItem('bi bi-broadcast', \T::StatusPages_Menu(), '/admin/status-pages/', null, [
 	new \MenuPermissionItem(\StatusPages::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\StatusPages::PERMISSION_CREATE, 0, WRITE),
@@ -92,11 +96,11 @@ require_once("./autoload.php");
 	new \MenuPermissionItem(\MonitorTags::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\MonitorTags::PERMISSION_CREATE, 0, WRITE),
 ]));
-\Template::addMenuAdminItem(new \MenuItem('bi bi-hdd-network', \T::Worker_Menu(), '/admin/workers/', null, [
+$addResourceMenu(new \MenuItem('bi bi-hdd-network', \T::Worker_Menu(), '/admin/workers/', null, [
 	new \MenuPermissionItem(\Workers::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\Workers::PERMISSION_CREATE, 0, WRITE),
 ]));
-\Template::addMenuAdminItem(new \MenuItem('bi bi-question-octagon', \T::Monitor_Menu(), '/admin/monitors/', null, [
+$addResourceMenu(new \MenuItem('bi bi-question-octagon', \T::Monitor_Menu(), '/admin/monitors/', null, [
 	new \MenuPermissionItem(\Monitors::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\Monitors::PERMISSION_CREATE, 0, WRITE),
 ]));
@@ -112,7 +116,7 @@ require_once("./autoload.php");
 	new \MenuPermissionItem(\Dockers::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\Dockers::PERMISSION_CREATE, 0, WRITE),
 ]));
-\Template::addMenuAdminItem(new \MenuItem('bi bi-hdd-rack', \T::Server_Menu(), '/admin/servers/', null, [
+$addResourceMenu(new \MenuItem('bi bi-hdd-rack', \T::Server_Menu(), '/admin/servers/', null, [
 	new \MenuPermissionItem(\Servers::PERMISSION_ACCESS, -1, READ),
 	new \MenuPermissionItem(\Servers::PERMISSION_CREATE, 0, WRITE),
 ]));
@@ -139,6 +143,7 @@ require_once("./autoload.php");
 \Routes::addRoute('/settings/api/', '\\App\\Settings\\ApiTokens');
 \Routes::addRoute('/status/(?P<slug>[a-z0-9][a-z0-9_\-]{0,63})/', '\\App\\Status\\PublicPage');
 \Routes::addRoute('/badge/(?P<hash>[a-fA-F0-9]{64})\\.svg', '\\App\\Badge\\Svg');
+\Routes::addRoute('/admin/share/(?P<subject>monitor|server|worker)/(?P<subject_id>\d+)/', '\\App\\Sharing');
 \Routes::addRoute('/admin/status-pages/edit/(?P<status_page_id>\d+)/', '\\App\\StatusPages\\Edit');
 \Routes::addRoute('/admin/status-pages/edit/', '\\App\\StatusPages\\Edit');
 \Routes::addRoute('/admin/status-pages/(?P<action>[^/]+)/(?P<status_page_id>\d+)/', '\\App\\StatusPages\\Show');

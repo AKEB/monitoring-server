@@ -4857,6 +4857,134 @@ class T {
 	public static function Signature_Edit_NotingChanged(...$argv): string { return ''; }
 
 	/**
+	 * Sharing_Title
+	 *
+	 * @return string "Share"
+	 * @return string "Доступ"
+	 */
+	public static function Sharing_Title(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_User
+	 *
+	 * @return string "User"
+	 * @return string "Пользователь"
+	 */
+	public static function Sharing_User(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Group
+	 *
+	 * @return string "Group"
+	 * @return string "Группа"
+	 */
+	public static function Sharing_Group(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Target
+	 *
+	 * @return string "Email or exact group name"
+	 * @return string "Email или точное название группы"
+	 */
+	public static function Sharing_Target(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Read
+	 *
+	 * @return string "View"
+	 * @return string "Просмотр"
+	 */
+	public static function Sharing_Read(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Edit
+	 *
+	 * @return string "Edit"
+	 * @return string "Редактирование"
+	 */
+	public static function Sharing_Edit(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Save
+	 *
+	 * @return string "Save"
+	 * @return string "Сохранить"
+	 */
+	public static function Sharing_Save(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Revoke
+	 *
+	 * @return string "Revoke"
+	 * @return string "Отозвать"
+	 */
+	public static function Sharing_Revoke(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Back
+	 *
+	 * @return string "Back to list"
+	 * @return string "К списку"
+	 */
+	public static function Sharing_Back(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Direct
+	 *
+	 * @return string "Only direct grants you can manage are shown. Enter the same recipient again to change their role. Revoking a grant preserves access through groups and folders."
+	 * @return string "Здесь показаны прямые назначения, которые вы можете менять. Чтобы изменить уровень, укажите того же получателя ещё раз. При отзыве сохраняется доступ через группы и папки."
+	 */
+	public static function Sharing_Direct(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Monitor
+	 *
+	 * @return string "Recipients can view monitor settings. Check for sensitive data before sharing."
+	 * @return string "Получатель сможет просматривать настройки монитора. Перед выдачей доступа проверьте, нет ли в них конфиденциальных данных."
+	 */
+	public static function Sharing_Monitor(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Folder
+	 *
+	 * @return string "Access applies to all folder contents, including new monitors."
+	 * @return string "Права распространяются на всё содержимое папки, включая новые мониторы."
+	 */
+	public static function Sharing_Folder(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Server
+	 *
+	 * @return string "Server editors can view and rotate the agent key."
+	 * @return string "Редактор сервера сможет видеть и менять ключ агента."
+	 */
+	public static function Sharing_Server(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Saved
+	 *
+	 * @return string "Permissions saved."
+	 * @return string "Права сохранены."
+	 */
+	public static function Sharing_Saved(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_Error
+	 *
+	 * @return string "Could not change access. Check the recipient and your permissions. Contact an administrator for special permissions."
+	 * @return string "Не удалось изменить доступ. Проверьте получателя и права. Специальные разрешения меняет администратор."
+	 */
+	public static function Sharing_Error(...$argv): string { return ''; }
+
+	/**
+	 * Sharing_NotFound
+	 *
+	 * @return string "Enter an active user\'s email or the exact name of a unique group."
+	 * @return string "Укажите email активного пользователя или точное уникальное название группы."
+	 */
+	public static function Sharing_NotFound(...$argv): string { return ''; }
+
+	/**
 	 * Framework_ServerVersion
 	 * 
 	 * @return string "Server Version"

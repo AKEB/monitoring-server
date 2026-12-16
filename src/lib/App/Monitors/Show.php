@@ -10,6 +10,7 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 
 	private int $parent_id = 0;
 	private array $monitors = [];
+	private array $navigationFolders = [];
 	private array $breadcrumb = [];
 
 	public function Run($action='list', $monitor_id=null, $parent_id=null) {
@@ -44,8 +45,10 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 		$this->can_delete_global = \Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, -1, DELETE);
 		$this->can_create = \Sessions::checkPermission(\Monitors::PERMISSION_CREATE, 0, WRITE);
 
+		$this->navigationFolders = \Monitors::navigationFolders(\Monitors::get_hash(), \Sessions::currentUser());
 		if ($this->parent_id && !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $this->parent_id, READ)) {
-			e403();
+			if (!isset($this->navigationFolders[$this->parent_id])) e403();
+			$this->can_create = false;
 		}
 
 		if (!$this->can_read_global && !$this->can_create) {
@@ -74,6 +77,10 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 		$monitor = \Monitors::get(['id' => $monitorId]);
 		if (!$monitor) {
 			$this->error = \T::Monitor_Copy_MonitorNotFound();
+			return;
+		}
+		if ($monitor['parent_id'] && !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $monitor['parent_id'], READ)) {
+			$this->error = \T::Monitor_Copy_PermissionDenied();
 			return;
 		}
 		$newMonitor = $monitor;
@@ -219,7 +226,7 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 		}
 		foreach($monitors as $item) {
 			if ($item['parent_id'] != $this->parent_id) continue;
-			if (!\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $item['id'], READ)) continue;
+			if (!isset($this->navigationFolders[$item['id']]) && !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $item['id'], READ)) continue;
 			$this->monitors[$item['id']] = $item;
 		}
 	}
@@ -306,7 +313,6 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 						];
 
 						$can_read = \Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $params['id'], READ);
-						if (!$can_read) continue;
 						$can_write = \Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $params['id'], WRITE);
 						$can_delete = \Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $params['id'], DELETE);
 						?>
@@ -339,29 +345,33 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 							<td class="align-middle text-center"><?=$params['create_time'];?></td>
 							<td class="align-middle text-center"><?=$params['update_time'];?></td>
 							<td class="align-middle text-center">
-								<?php if ($can_write) {
-									?><i class="bi bi-pencil-square me-2 fs-4 text-info editActionButton pointer" title="<?=\T::Monitor_Table_Edit();?>" data-object-id="<?=$params['id'];?>"></i><?php
-								} elseif ($can_read) {
-									?><i class="bi bi-eye fs-4 me-2 text-info editActionButton pointer" title="<?=\T::Monitor_Table_Edit();?>" data-object-id="<?=$params['id'];?>"></i><?php
-								} else {
-									?><i class="bi bi-pencil-square me-2 fs-4 text-secondary" title="<?=\T::Monitor_Table_Edit();?>"></i><?php
-								} ?>
-								<i class="bi bi-copy fs-4 me-2 text-info pointer copyActionButton" title="<?=\T::Monitor_Table_Copy();?>" data-object-id="<?=$params['id'];?>"></i>
-
-								<?php if ($this->can_delete_global) {?>
-									<?php
-									if ($can_delete) {
-										?>
-										<i class="bi bi-trash fs-4 text-danger pointer deleteActionButton"
-											data-object-id = "<?=$params['id'];?>"
-											data-object-title = "<?=addslashes($params['title']);?>"
-											title="<?=\T::Monitor_Table_Delete();?>"
-										></i>
-										<?php
+								<?php if (!$can_read) { ?>
+									<span class="text-secondary"><i class="bi bi-eye"></i> <?=\T::Sharing_Read();?></span>
+								<?php } else { ?>
+									<?php \App\Sharing::link('monitor', $params['id']); ?>
+									<?php if ($can_write) {
+										?><i class="bi bi-pencil-square me-2 fs-4 text-info editActionButton pointer" title="<?=\T::Monitor_Table_Edit();?>" data-object-id="<?=$params['id'];?>"></i><?php
 									} else {
-										?><i class="bi bi-trash fs-4 text-secondary" title="<?=\T::Monitor_Table_Delete();?>"></i><?php
-									}
-									?>
+										?><i class="bi bi-eye fs-4 me-2 text-info editActionButton pointer" title="<?=\T::Monitor_Table_Edit();?>" data-object-id="<?=$params['id'];?>"></i><?php
+									} ?>
+									<?php if ($this->can_create) { ?>
+									<i class="bi bi-copy fs-4 me-2 text-info pointer copyActionButton" title="<?=\T::Monitor_Table_Copy();?>" data-object-id="<?=$params['id'];?>"></i>
+									<?php } ?>
+									<?php if ($this->can_delete_global) {?>
+										<?php
+										if ($can_delete) {
+											?>
+											<i class="bi bi-trash fs-4 text-danger pointer deleteActionButton"
+												data-object-id = "<?=$params['id'];?>"
+												data-object-title = "<?=addslashes($params['title']);?>"
+												title="<?=\T::Monitor_Table_Delete();?>"
+											></i>
+											<?php
+										} else {
+											?><i class="bi bi-trash fs-4 text-secondary" title="<?=\T::Monitor_Table_Delete();?>"></i><?php
+										}
+										?>
+									<?php } ?>
 								<?php } ?>
 							</td>
 						</tr>

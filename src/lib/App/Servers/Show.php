@@ -245,6 +245,7 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 						<td class="align-middle text-center"><?=$versionLabel;?></td>
 						<td class="align-middle text-center"><?= !empty($item['last_seen_time']) ? \UserTime::format(intval($item['last_seen_time'])) : '';?></td>
 						<td class="align-middle text-center">
+							<?php \App\Sharing::link('server', $id); ?>
 							<?php if ($can_write) { ?>
 								<i class="bi bi-pencil-square me-2 fs-4 text-info editActionButton pointer" data-object-id="<?=$id;?>" title="<?=\T::Server_Table_Edit();?>"></i>
 							<?php } else { ?>

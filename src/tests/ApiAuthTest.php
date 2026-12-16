@@ -4,12 +4,15 @@ error_reporting(E_ALL);
 
 class ApiAuthTest extends PHPUnit\Framework\TestCase {
 
+	private array $server;
+
 	protected function setUp(): void {
+		$this->server = $_SERVER;
 		$_SERVER = [];
 	}
 
 	protected function tearDown(): void {
-		$_SERVER = [];
+		$_SERVER = $this->server;
 	}
 
 	function test_extract_token_empty() {

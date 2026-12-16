@@ -270,6 +270,7 @@ class Show extends \Routing_Parent implements \Routing_Interface {
 							<td class="align-middle text-center"><?=$params['create_time'];?></td>
 							<td class="align-middle text-center"><?=$params['update_time'];?></td>
 							<td class="align-middle text-center">
+								<?php \App\Sharing::link('worker', $params['id']); ?>
 								<?php if ($this->can_delete_global) {?>
 									<?php
 									if ($can_delete) {

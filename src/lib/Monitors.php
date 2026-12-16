@@ -674,6 +674,21 @@ class Monitors extends \DB\MySQLObject implements \PermissionSubject_Interface {
 		];
 	}
 
+	// These ancestors are for navigation only. Granting READ on them would expose siblings.
+	static public function navigationFolders(array $monitors, array $user): array {
+		$folders = [];
+		foreach ($monitors as $item) {
+			if (!\Sessions::checkPermission(self::PERMISSION_ACCESS, intval($item['id']), READ, $user)) continue;
+			$parent = intval($item['parent_id']);
+			while ($parent && isset($monitors[$parent]) && !isset($folders[$parent])
+				&& intval($monitors[$parent]['type']) === self::TYPE_FOLDER) {
+				$folders[$parent] = true;
+				$parent = intval($monitors[$parent]['parent_id']);
+			}
+		}
+		return $folders;
+	}
+
 	static public function folders_hash(?bool $onlyFolders=true): array {
 		$data = static::get_hash();
 		$folders_hash = [];

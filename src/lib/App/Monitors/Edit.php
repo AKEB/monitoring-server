@@ -611,7 +611,10 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 				}
 			}
 
-			if (isset($data['parent_id'])) {
+			$oldParent = intval($this->monitor['parent_id'] ?? 0);
+			if ($oldParent && !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $oldParent, READ)) {
+				$params['parent_id'] = $oldParent;
+			} elseif (isset($data['parent_id'])) {
 				$data['parent_id'] = trim($data['parent_id']);
 				$params['parent_id'] = intval($data['parent_id']);
 			} else {
@@ -640,6 +643,11 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 			}
 			$data['tags'] = array_values(array_filter(array_map('intval', $data['tags'])));
 
+			if ($params['parent_id'] && $params['parent_id'] !== $oldParent
+				&& !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $params['parent_id'], READ)) {
+				$this->error = \T::Monitor_Edit_PermissionDenied();
+				break;
+			}
 			$parentForInherit = intval($params['parent_id'] ?? $this->parent_id);
 
 			// Inherited from parent folders — never persist on this monitor.
@@ -1984,9 +1992,15 @@ class Edit extends \Routing_Parent implements \Routing_Interface {
 						'global-class' => 'type-dependence type-'.\Monitors::TYPE_HTTPS.' type-'.\Monitors::TYPE_HTTP_JSON.' type-'.\Monitors::TYPE_EXPORTER_DISK.' type-'.\Monitors::TYPE_EXPORTER_MEMORY.' type-'.\Monitors::TYPE_EXPORTER_CPU,
 						'readonly' => !($this->can_write || $this->can_create),
 					]);
-					echo $this->template?->html_select('parent_id', \Monitors::get_folder_hash_options_hash(), $this->monitor['parent_id']??0, \T::Monitor_Edit_ParentFolder(), false,[
+					$folders = \Monitors::get_folder_hash_options_hash();
+					$currentParent = intval($this->monitor['parent_id'] ?? 0);
+					$privateParent = $currentParent && $this->monitor_id && !\Sessions::checkPermission(\Monitors::PERMISSION_ACCESS, $currentParent, READ);
+					if ($privateParent) {
+						$folders = [$currentParent => \Monitors::get_monitor_title_with_folders($currentParent)];
+					}
+					echo $this->template?->html_select('parent_id', $folders, $this->monitor['parent_id']??0, \T::Monitor_Edit_ParentFolder(), false,[
 						'class2' => 'col-xs-12 col-sm-12 col-md-9 col-lg-8 col-xl-7 col-xxl-6',
-						'readonly' => !($this->can_write || $this->can_create),
+						'readonly' => $privateParent || !($this->can_write || $this->can_create),
 					]);
 					if ($this->monitor['id']) {
 						echo $this->template->html_input("create_date", $this->monitor['create_date']??'', \T::Monitor_Edit_CreateTime(), false, ['readonly' => true]);
