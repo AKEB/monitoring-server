@@ -37,9 +37,9 @@ function isValueChartMonitor(data) {
 }
 
 /** Format unix seconds in the user's APP_TIMEZONE (from browser / settings). */
-function formatAppTime(unixSeconds) {
+function formatAppTime(unixSeconds, compact = false) {
 	const date = new Date(Number(unixSeconds) * 1000);
-	const opts = {};
+	const opts = compact ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : {};
 	if (typeof window !== 'undefined' && window.APP_TIMEZONE) {
 		opts.timeZone = window.APP_TIMEZONE;
 	}
@@ -778,7 +778,7 @@ function printMonitorData(data, period) {
 		updateMonitorWorkersLogs(data);
 		updateMonitorLastInfo(data);
 		if (!isExternalMonitor(data.monitor)) {
-			updateECharts(data);
+			updateECharts(data, period);
 		}
 	}
 	updateMonitorEvents(data);
@@ -923,75 +923,50 @@ function initECharts(data) {
 	});
 }
 
+// Group by clock boundaries so a refresh doesn't shift completed averages.
+function groupChartLogs(logs, step, field) {
+	if (!step) return logs;
+
+	const groups = {};
+	for (const [time, workers] of Object.entries(logs)) {
+		const start = Math.floor(Number(time) / step) * step;
+		const group = groups[start] ??= {};
+		for (const [id, log] of Object.entries(workers || {})) {
+			if (!log) continue;
+			const slot = group[id] ??= { status: null, sum: 0, count: 0 };
+			if (log.status != null) {
+				slot.status = Math.min(slot.status ?? 1, Number(log.status));
+			}
+			if (log[field] != null) {
+				slot.sum += Number(log[field]);
+				slot.count++;
+			}
+		}
+	}
+	for (const group of Object.values(groups)) {
+		for (const slot of Object.values(group)) {
+			slot[field] = slot.count ? Number((slot.sum / slot.count).toFixed(2)) : null;
+		}
+	}
+	return groups;
+}
+
 /**
  * Обновляет данные на графике ECharts.
  * @param {Object} data - Новые данные для отображения.
+ * @param {string|number} period - Период в часах.
  */
-function updateECharts(data) {
+function updateECharts(data, period) {
 	if (!monitorChart || monitorChart.isDisposed()) {
 		return;
 	}
 	let series = [];
-	let xAxisData = [];
-
-	function findNoDataPeriods(dataArray, statusData, timeKeys) {
-		const periods = [];
-		let currentPeriod = null;
-		
-		for (let i = 0; i < dataArray.length; i++) {
-			if (dataArray[i] === null || statusData[i] === 0) {
-				if (currentPeriod === null) {
-					currentPeriod = { 
-						start: timeKeys[i], 
-						startIndex: i,
-						status: statusData[i],
-						color: dataArray[i] === null ? 'rgba(255, 193, 7, 0.1)' : 'rgba(220, 53, 69, 0.1)',
-					};
-				}
-				currentPeriod.end = timeKeys[i];
-				currentPeriod.endIndex = i;
-			} else {
-				if (currentPeriod !== null) {
-					// Добавляем период только если он длится более 1 точки
-					if (currentPeriod.endIndex - currentPeriod.startIndex > 0) {
-						periods.push([
-							{
-								xAxis: formatAppTime(currentPeriod.start),
-								itemStyle: {
-									color: currentPeriod.color
-								},
-							},
-							{
-								xAxis: formatAppTime(currentPeriod.end),
-							}
-						]);
-					}
-					currentPeriod = null;
-				}
-			}
-		}
-		
-		// Добавляем последний период, если он есть и достаточно длинный
-		if (currentPeriod !== null && currentPeriod.endIndex - currentPeriod.startIndex > 0) {
-			periods.push([
-				{ 
-					xAxis: formatAppTime(currentPeriod.start),
-					itemStyle: {
-						color: currentPeriod.color
-					},
-				},
-				{ 
-					xAxis: formatAppTime(currentPeriod.end),
-				}
-			]);
-		}
-		
-		return periods;
-	}
-
-	// Получаем отсортированные ключи времени
-	const timeKeys = Object.keys(data.logs_chart || {}).sort((a, b) => a - b);
+	const step = ({4: 300, 6: 300, 24: 900})[period] || 0;
 	const valueMode = isValueChartMonitor(data);
+	const logs = groupChartLogs(data.logs_chart || {}, step, valueMode ? 'value' : 'time');
+	const timeKeys = Object.keys(logs).sort((a, b) => a - b);
+	const xAxisData = timeKeys.map(time => formatAppTime(time, step > 0));
+
 	const unit = data.chart_unit || (valueMode ? '%' : 'ms');
 	const yName = valueMode
 		? ((typeof Dashboard_Charts_Value !== 'undefined' ? Dashboard_Charts_Value : 'Value') + (unit ? ' (' + chartUnitLabel(unit) + ')' : ''))
@@ -1000,92 +975,51 @@ function updateECharts(data) {
 	// Подготовка данных для ECharts
 	for (let worker_id in data.workers) {
 		const worker = data.workers[worker_id];
-		let workerData = [];
-		let statusData = [];
-		let noDataPeriods = [];
-		let lastError = false; // Флаг для отслеживания, был ли предыдущий лог ошибкой
-		// Собираем данные по времени
+		const workerData = [];
+		const noDataPeriods = [];
+		const noDataPeriodsArea = [];
+		let previousIssue = null;
+		let issueStart = 0;
 		for (let i = 0; i < timeKeys.length; i++) {
-			const time = timeKeys[i];
-			if (xAxisData.length < timeKeys.length) {
-				// Форматируем дату для отображения
-				xAxisData.push(formatAppTime(time));
+			const log = logs[timeKeys[i]]?.[worker_id];
+			const point = valueMode ? log?.value : log?.time;
+			workerData.push(point ?? null);
+
+			const failed = log?.status != null && Number(log.status) === 0;
+			const error = failed && (step > 0 || point != null);
+			const issue = error ? 'Error' : point == null ? 'No Data' : null;
+			if (!issue) {
+				previousIssue = null;
+				continue;
 			}
 
-			const log_workers = data.logs_chart[time];
-			let log = log_workers ? log_workers[worker_id] : null;
-
-			if (!log) {
-				log = {
-					'status': 0,
-					'time': null,
-					'value': null
-				};
-			}
-
-			const point = valueMode ? log['value'] : log['time'];
-
-			// Если есть данные о времени выполнения / метрике, добавляем их
-			if (log && point != null) {
-				workerData.push(point);
-				if (log['status'] == 1) {
-					lastError = false;
-				}
-			} else {
-				// Если данных нет, добавляем "No Data" линию
-				// Не выполнять для последнего элемента
-				if (!lastError && i < timeKeys.length - 1) {
-					noDataPeriods.push([
-						{
-							name: "No Data",
-							xAxis: formatAppTime(time),
-							y: '80%',
-							symbol: 'none',
-							lineStyle: {
-								color: "rgba(255, 193, 7, 0.5)",
-								type: "solid",
-								symbol: 'none',
-								width: 3,
-							}
-						},
-						{
-							xAxis: formatAppTime(time),
-							y: '15%',
-							symbol: 'none',
-						}
+			const color = error ? '220, 53, 69' : '255, 193, 7';
+			if (issue === previousIssue) {
+				if (i === issueStart + 1) {
+					noDataPeriodsArea.push([
+						{ xAxis: issueStart, itemStyle: { color: 'rgba(' + color + ', 0.1)' } },
+						{ xAxis: i }
 					]);
-					lastError = true;
+				} else {
+					noDataPeriodsArea[noDataPeriodsArea.length - 1][1].xAxis = i;
 				}
-				workerData.push(null); // ECharts использует null для пропущенных данных
+				continue;
 			}
-			statusData.push(Number(log['status'] ? log['status'] : 0));
-			// Если статус 0 (ошибка), добавляем "Error" линию
-			if (Number(log['status']) == 0 && point != null) {
-				if (!lastError) {
-					noDataPeriods.push([
-						{
-							name: "Error",
-							xAxis: formatAppTime(time),
-							y: '80%',
-							symbol: 'none',
-							lineStyle: {
-								color: "rgba(220, 53, 69, 1)",
-								type: "solid",
-								symbol: 'none',
-								width: 3,
-							}
-						},
-						{
-							xAxis: formatAppTime(time),
-							y: '15%',
-							symbol: 'none',
+			previousIssue = issue;
+			issueStart = i;
+			if (error || i < timeKeys.length - 1) {
+				noDataPeriods.push([
+					{
+						name: issue, xAxis: i, y: '80%', symbol: 'none',
+						lineStyle: {
+							color: 'rgba(' + color + ', ' + (error ? 1 : 0.5) + ')',
+							type: 'solid', width: step ? 2 : 3
 						}
-					]);
-					lastError = true;
-				}
+					},
+					{ xAxis: i, y: '15%', symbol: 'none' }
+				]);
 			}
 		}
-		const noDataPeriodsArea = findNoDataPeriods(workerData, statusData, timeKeys);
 
 		series.push({
 			// Настройки для одной серии (одного воркера)
@@ -1095,15 +1029,16 @@ function updateECharts(data) {
 			symbol: 'circle',
 			symbolSize: 4,
 			connectNulls: false,
-			markLine: noDataPeriods.length > 0 ? {
+			markLine: {
+				label: { show: !step },
 				data: noDataPeriods,
-			} : undefined,
-			markArea: noDataPeriodsArea.length > 0 ? {
+			},
+			markArea: {
 				itemStyle: {
 					color: 'rgba(220, 53, 69, 0.1)'
 				},
 				data: noDataPeriodsArea
-			} : undefined
+			}
 
 		});
 	}
@@ -1131,7 +1066,9 @@ function updateECharts(data) {
 		tooltip: {
 			formatter: function(params) {
 				if (!params || !params.length) return '';
-				let result = params[0].axisValue + '<br/>';
+				const start = Number(timeKeys[params[0].dataIndex]);
+				const range = step ? '–' + formatAppTime(start + step, true) + ' · ' + Dashboard_Charts_Average : '';
+				let result = params[0].axisValue + range + '<br/>';
 				params.forEach(function(item) {
 					if (item.value != null) {
 						result += item.seriesName + ': ' + formatChartValue(item.value, unit) + '<br/>';
