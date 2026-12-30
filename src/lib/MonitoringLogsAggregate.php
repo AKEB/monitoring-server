@@ -5,26 +5,54 @@ class MonitoringLogsAggregate extends \DB\MySQLObject {
 
 	/** Максимальный возраст суточного агрегата, чтобы UI читал его вместо SUM по raw. */
 	public const TODAY_MAX_AGE = 600;
+	private const RAW_RETENTION_SECONDS = 48 * 3600;
+	private const DELETE_BATCH = 1000;
 
 	/**
 	 * Пересчёт суточных bucket'ов за сегодня из monitoring_logs.
 	 * Raw-логи не удаляются (нужны графикам и rolling 24h).
 	 */
 	public static function refreshTodayFromRaw(): void {
-		$today_start = strtotime('today');
+		$start = strtotime('today');
+		static::refreshDay($start, strtotime('tomorrow', $start), false);
+	}
+
+	/** Завершаем суточные сводки до очистки, в том числе после простоя cron. */
+	public static function archiveCompletedDays(int $now): void {
+		$today = strtotime('today', $now);
+		$cutoff = $now - self::RAW_RETENTION_SECONDS;
+		$cursor = 0;
+		while ($cursor < $today) {
+			$sql = sql_pholder(' AND `update_time` >= ? AND `update_time` < ?', $cursor, $today);
+			$first = \MonitoringLogs::data(false, $sql.' ORDER BY `update_time` LIMIT 1', '`update_time`');
+			if (!$first) break;
+
+			$start = strtotime('today', (int)$first[0]['update_time']);
+			$cursor = strtotime('tomorrow', $start);
+			$lastId = static::refreshDay($start, $cursor, true);
+
+			$until = min($cutoff, $cursor);
+			if ($until <= $start || !$lastId) continue;
+			// Не удаляем проверки, поступившие после выборки для сводки.
+			$where = sql_pholder(' AND `update_time` >= ? AND `update_time` < ? AND `id` <= ?', $start, $until, $lastId);
+			do {
+				$deleted = \MonitoringLogs::delete(false, $where.' LIMIT '.self::DELETE_BATCH);
+			} while ($deleted === self::DELETE_BATCH);
+		}
+	}
+
+	private static function refreshDay(int $start, int $end, bool $completed): int {
 		$fields = '`monitor_id`, `worker_id`, '
-			. 'COUNT(*) AS `total_count`, '
+			. 'MAX(`id`) AS `last_id`, COUNT(*) AS `total_count`, '
 			. 'SUM(`status` = '.intval(\MonitoringLogs::STATUS_GOOD).') AS `good_count`, '
 			. 'SUM(`status` = '.intval(\MonitoringLogs::STATUS_FAIL).') AS `error_count`, '
 			. 'SUM(CEIL(`total_time_us` / 1000)) AS `sum_total_time_ms`, '
 			. 'MAX(CEIL(`total_time_us` / 1000)) AS `max_total_time_ms`, '
 			. 'MIN(CEIL(`total_time_us` / 1000)) AS `min_total_time_ms`';
-		$sql = sql_pholder(' AND `update_time` >= ?', $today_start);
+		$sql = sql_pholder(' AND `update_time` >= ? AND `update_time` < ?', $start, $end);
 		$sql .= ' GROUP BY `monitor_id`, `worker_id` ORDER BY NULL';
 		$rows = \MonitoringLogs::data(false, $sql, $fields);
-		if (!$rows) {
-			return;
-		}
+		if (!$rows) return 0;
 		$now = time();
 		foreach ($rows as $row) {
 			$monitor_id = intval($row['monitor_id'] ?? 0);
@@ -40,7 +68,7 @@ class MonitoringLogsAggregate extends \DB\MySQLObject {
 			$item = [
 				'monitor_id' => $monitor_id,
 				'worker_id' => $worker_id,
-				'time' => $today_start,
+				'time' => $start,
 				'total_count' => $total_count,
 				'good_count' => $good_count,
 				'error_count' => $error_count,
@@ -54,17 +82,25 @@ class MonitoringLogsAggregate extends \DB\MySQLObject {
 			$existing = static::get([
 				'monitor_id' => $monitor_id,
 				'worker_id' => $worker_id,
-				'time' => $today_start,
+				'time' => $start,
 			]);
 			if ($existing && !empty($existing['id'])) {
+				// После начала очистки в raw остаётся только часть суток.
+				// Полную сводку нельзя заменить этим остатком или прибавить его повторно.
+				if ($completed && (int)$existing['total_count'] >= $total_count) {
+					continue;
+				}
 				$item['id'] = $existing['id'];
 				$item['_mode'] = \DB\Common::CSMODE_UPDATE;
 			} else {
 				$item['create_time'] = $now;
 				$item['_mode'] = \DB\Common::CSMODE_INSERT;
 			}
-			static::save($item);
+			if (!static::save($item)) {
+				throw new \RuntimeException("Failed to save daily aggregate for $monitor_id/$worker_id at $start");
+			}
 		}
+		return (int)max(array_column($rows, 'last_id'));
 	}
 
 	/**
